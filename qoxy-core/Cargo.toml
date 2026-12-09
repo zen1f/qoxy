@@ -1,0 +1,26 @@
+[package]
+name = "qoxy-core"
+version = "1.0.0"
+edition = "2024"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+qoxy-debug.workspace = true
+qoxy-openai.workspace = true
+qoxy-provider.workspace = true
+
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

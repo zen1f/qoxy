@@ -1,0 +1,8 @@
+target/
+.git/
+.gitignore
+.cursor/
+debug-traces/
+docs/
+research/
+*.md

@@ -1,0 +1,55 @@
+# Qoxy 配置文件示例
+# 复制本文件为 qoxy.yaml 并按需修改；首次运行前请执行 `qoxy login`（中国版加 `--cn`）
+
+server:
+  addr: "127.0.0.1:27680"
+  # 客户端鉴权 key（必填，防止未授权访问）
+  api_key: "your-secret-key"
+  # 单次请求总超时（秒，含流式响应体传输；0 表示不限制）
+  timeout_seconds: 3600
+
+debug:
+  # 是否开启按 trace_id 落盘请求/响应日志（支持 QOXY_DEBUG=1 覆盖）
+  enabled: false
+  # 日志输出目录（支持 QOXY_DEBUG_DIR 覆盖）
+  output_dir: "./debug-traces"
+
+qoder:
+  # 上游协议通道：cli（Qoder CLI 1.1.97）或 desktop（Qoder Desktop IDE 1.41.1）
+  provider: "cli"
+  # Qoder 本地档案目录，保存凭证（0600）与 machine_id（cli 与 desktop 各自独立文件）
+  profile_dir: "~/.qoxy"
+
+  protocol:
+    # 对话完成后是否异步上报轮次结束闭环（默认 true，对齐真实 CLI 行为闭环）
+    report_turn_completion: true
+
+  session:
+    # 为同一对话派生稳定 session_id，避免 ultimate 双池中途切换上游模型
+    sticky: true
+
+  claude:
+    enabled: true
+    model: "claude"
+
+    pool:
+      # 收不到真实用户请求多久后过期释放（0s 表示不过期）
+      idle_timeout: "1h"
+
+    keepalive:
+      # 后台续期间隔（0s 关闭续期；服务端会话有效期推测为 10m，建议 <= 8m）
+      interval: "8m"
+      # 探测与续期使用的最小提示词
+      prompt: "Reply with 1"
+
+    session_create:
+      # 创建 Claude 会话失败时的最大重试次数（总尝试 1 + max_retries 次）
+      max_retries: 5
+      # 创建会话失败后的重试间隔
+      retry_interval: "1s"
+
+# 模型别名映射：客户端请求名 -> Qoder 实际 model key
+model_aliases:
+  qoder-ult: "ultimate"
+  qoder-cantus: "cmodel"
+  qoder-sonus: "smodel"

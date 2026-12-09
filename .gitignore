@@ -1,0 +1,21 @@
+# Project
+research/
+conf/*
+!conf/config.example
+debug-traces/
+qoxy.yaml
+docs/
+
+# Cargo
+debug/
+target/
+
+# Editor & OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+**/*.rs.bk
+*.pdb

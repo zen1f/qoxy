@@ -1,0 +1,100 @@
+[workspace]
+resolver = "2"
+members = ["qoxy", "qoxy-app", "qoxy-core", "qoxy-openai", "qoxy-provider", "qoxy-qoder-cli", "qoxy-debug"]
+exclude = ["research"]
+
+[workspace.package]
+license = "MIT"
+
+[workspace.lints.rust]
+unused_imports = "warn"
+dead_code = "warn"
+unused_qualifications = "warn"
+trivial_numeric_casts = "warn"
+unused_lifetimes = "warn"
+redundant_lifetimes = "warn"
+redundant_imports = "warn"
+unused_import_braces = "warn"
+unused_crate_dependencies = "warn"
+
+[workspace.lints.clippy]
+# 安全性
+print_stdout = "warn"
+print_stderr = "warn"
+todo = "warn"
+panic = "warn"
+dbg_macro = "warn"
+unimplemented = "warn"
+
+# 代码质量
+implicit_clone = "warn"
+manual_let_else = "warn"
+cloned_instead_of_copied = "warn"
+uninlined_format_args = "warn"
+module_name_repetitions = "warn"
+needless_pass_by_value = "warn"
+trivially_copy_pass_by_ref = "warn"
+semicolon_if_nothing_returned = "warn"
+redundant_closure_for_method_calls = "warn"
+
+[workspace.dependencies]
+# 内部 crate
+qoxy = { path = "qoxy", default-features = false }
+qoxy-core = { path = "qoxy-core" }
+qoxy-openai = { path = "qoxy-openai" }
+qoxy-provider = { path = "qoxy-provider" }
+qoxy-qoder-cli = { path = "qoxy-qoder-cli" }
+qoxy-debug = { path = "qoxy-debug" }
+
+# 核心运行时与服务
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+futures-util = "0.3"
+bytes = "1"
+pin-project-lite = "0.2"
+tokio-util = { version = "0.7", features = ["rt"] }
+
+# 序列化与配置
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+clap = { version = "4", features = ["derive"] }
+dirs = "7"
+
+# 并发与时间
+humantime = "2"
+humantime-serde = "1"
+time = { version = "0.3", features = ["parsing", "formatting"] }
+uuid = { version = "1", features = ["v4", "v5"] }
+
+# 观测与错误
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+thiserror = "2"
+async-trait = "0.1"
+tikv-jemallocator = "0.8"
+
+# 出口 HTTP 客户端（BoringSSL）
+wreq = { version = "6.0.0-rc.31", features = ["gzip", "deflate", "brotli", "zstd", "stream", "json"] }
+
+# 纯 Rust 加密与签名
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+aes = "0.9"
+cbc = "0.2"
+sha2 = "0.11"
+md-5 = "0.11"
+base64 = "0.23"
+rand = "0.10"
+
+# 桌面端 UI 与系统能力
+winit = { version = "0.30", default-features = false, features = ["x11", "wayland"] }
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+egui = "0.38"
+arboard = "3.7"
+notify-rust = { version = "4.19", features = ["preview-macos-un"] }
+open = "5.4"
+auto-launch = "0.6"
+interprocess = "2"
+libc = "0.2"

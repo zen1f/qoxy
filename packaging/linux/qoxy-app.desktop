@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Qoxy
+Comment=Qoxy OpenAI-compatible proxy desktop application
+Exec=/usr/bin/qoxy-app
+Icon=qoxy-app
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=false

@@ -1,0 +1,2 @@
+allow-print-in-tests = true
+doc-valid-idents = ["OpenAI", "OpenAPI", "BoringSSL", ".."]

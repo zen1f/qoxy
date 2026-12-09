@@ -1,0 +1,49 @@
+[package]
+name = "qoxy"
+version = "1.0.0"
+edition = "2024"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "qoxy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "qoxy"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[dependencies]
+qoxy-core.workspace = true
+qoxy-debug.workspace = true
+qoxy-openai = { workspace = true, optional = true }
+qoxy-provider = { workspace = true, optional = true }
+qoxy-qoder-cli = { workspace = true, optional = true }
+
+anyhow.workspace = true
+axum.workspace = true
+clap = { workspace = true, optional = true }
+dirs = { workspace = true, optional = true }
+futures-util.workspace = true
+humantime-serde = { workspace = true, optional = true }
+serde.workspace = true
+serde_yaml = { workspace = true, optional = true }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber = { workspace = true, optional = true }
+uuid.workspace = true
+
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = { workspace = true, optional = true }
+
+[dev-dependencies]
+async-trait.workspace = true
+qoxy-provider.workspace = true
+
+[features]
+default = ["cli"]
+cli = ["dep:qoxy-openai", "dep:qoxy-provider", "dep:qoxy-qoder-cli", "dep:clap", "dep:dirs", "dep:humantime-serde", "dep:serde_yaml", "dep:tracing-subscriber", "dep:tikv-jemallocator"]
