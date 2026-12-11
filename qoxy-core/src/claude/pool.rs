@@ -463,7 +463,16 @@ impl Session {
 
         let fut = async {
             let stream = self.chat.stream_chat(&req).await?;
-            detect_stream(stream).await
+            let route = detect_stream(stream).await?;
+            let Route::Claude(mut stream) = route else { return Ok(route) };
+
+            while let Some(item) = stream.next().await {
+                if let provider::ChatEvent::Error { code, message } = item? {
+                    return Err(provider::ProviderError::InvalidResponse(format!("claude heartbeat error ({code}): {message}")));
+                }
+            }
+
+            Ok(Route::Claude(Box::pin(stream::empty())))
         };
 
         tokio::select! {

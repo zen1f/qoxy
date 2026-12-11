@@ -607,4 +607,68 @@ mod tests {
         tokio::task::yield_now().await;
         assert!(!pool2.is_keepalive_running());
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_heartbeat_drains_claude_stream_and_retries_on_midstream_error() {
+        use std::sync::atomic::AtomicBool;
+
+        let auth = Arc::new(AccountAuth::new(Arc::new(FixedAuthProvider(AuthState::Authenticated { region: AccountRegion::Intl }))).await);
+        let catalog = Arc::new(CountingModelProvider {
+            models: vec![ultimate_model()],
+            calls: AtomicUsize::new(0),
+        });
+        let upstream: Arc<dyn ModelProvider> = Arc::new(UpstreamModelProvider::new(catalog, Arc::clone(&auth)));
+
+        let drained = Arc::new(AtomicBool::new(false));
+        let drained_flag = Arc::clone(&drained);
+
+        let err_probe: StreamFactory = Box::new(|_| {
+            let items: Vec<Result<provider::ChatEvent, ProviderError>> = vec![
+                Ok(provider::ChatEvent::ResponseId(Uuid::new_v4().to_string())),
+                Ok(provider::ChatEvent::Error {
+                    code: "500".to_string(),
+                    message: "upstream failed".to_string(),
+                }),
+                Ok(provider::ChatEvent::Done),
+            ];
+            Ok(Box::pin(stream::iter(items)))
+        });
+        let ok_probe: StreamFactory = Box::new(move |_| {
+            let flag = Arc::clone(&drained_flag);
+            let items: Vec<Result<provider::ChatEvent, ProviderError>> = vec![
+                Ok(provider::ChatEvent::ResponseId(Uuid::new_v4().to_string())),
+                Ok(provider::ChatEvent::ContentDelta("1".to_string())),
+                Ok(provider::ChatEvent::Finish("stop".to_string())),
+                Ok(provider::ChatEvent::Done),
+            ];
+            let s = stream::iter(items).inspect(move |ev| {
+                if matches!(ev, Ok(provider::ChatEvent::Done)) {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            });
+            Ok(Box::pin(s))
+        });
+
+        let chat = Arc::new(ScriptedChatProvider {
+            recorded: Mutex::new(Vec::new()),
+            script: Mutex::new(VecDeque::from([err_probe, ok_probe])),
+        });
+
+        let mut cfg = ClaudeConfig::default();
+        cfg.keepalive.interval = Duration::ZERO;
+        cfg.session_create.max_retries = 2;
+        cfg.session_create.retry_interval = Duration::ZERO;
+
+        let claude = ClaudeProvider::new(cfg, upstream, auth, chat.clone());
+        let entry = claude_entry();
+        let req = SessionRequest {
+            entry: &entry,
+            messages: &[],
+            conversation_key: None,
+        };
+
+        let _session = claude.acquire(&req).await.unwrap();
+        assert!(drained.load(Ordering::SeqCst));
+        assert_eq!(chat.recorded().len(), 2);
+    }
 }
