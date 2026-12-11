@@ -79,7 +79,7 @@ case "${BIN}:${TARGET}" in
         ;;
     *:*-unknown-linux-gnu)
         export BORING_BSSL_RUST_CPPLIB="static:-bundle=stdc++"
-        export "CARGO_TARGET_${TARGET_UPPER}_RUSTFLAGS=-C link-arg=-static-libgcc -C strip=symbols"
+        export "CARGO_TARGET_${TARGET_UPPER}_RUSTFLAGS=-C strip=symbols"
         ;;
     *:*-apple-darwin)
         export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
@@ -146,7 +146,7 @@ verify_linux_gnu_linkage() {
     needed="$(readelf -d "${bin_path}" | grep '(NEEDED)' || true)"
     printf '==> Dynamic dependencies for %s:\n%s\n' "${bin_path}" "${needed}"
 
-    forbidden="$(printf '%s\n' "${needed}" | grep -E 'libstdc\+\+\.so|libgcc_s\.so|libssl\.so|libcrypto\.so' || true)"
+    forbidden="$(printf '%s\n' "${needed}" | grep -E 'libstdc\+\+\.so|libssl\.so|libcrypto\.so' || true)"
     if [ -n "${forbidden}" ]; then
         printf 'error: forbidden dynamic library linked:\n%s\n' "${forbidden}" >&2
         exit 1

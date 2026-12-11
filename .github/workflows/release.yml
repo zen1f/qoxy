@@ -143,26 +143,33 @@ jobs:
             deb_arch: arm64
     runs-on: ${{ matrix.runner }}
     container:
-      image: rust:1.97.1-bookworm
+      image: ubuntu:22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install build dependencies and Rust toolchain
         run: |
           set -eu
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
           apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            curl \
             cmake \
             clang \
             libclang-dev \
             perl \
             pkg-config \
-            binutils
+            binutils \
+            git
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}"
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: linux-qoxy-app-${{ matrix.target }}
+          key: linux-qoxy-app-ubuntu2204-${{ matrix.target }}
 
       - name: Build qoxy-app
         env:

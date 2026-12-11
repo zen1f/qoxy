@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
 set -eu
+umask 022
 
 usage() {
     cat <<'EOF' >&2
@@ -132,7 +133,7 @@ Section: net
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
-Depends: libc6 (>= 2.36)
+Depends: libc6 (>= 2.35), libgcc-s1
 Recommends: libgl1, libx11-6 | libwayland-client0
 Maintainer: Qoxy Maintainers <noreply@qoxy.local>
 Description: Qoxy desktop tray and settings application
