@@ -85,12 +85,19 @@ struct DebugRecord {
     output_dir: String,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
+struct UpdateRecord {
+    auto_check: bool,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct ConfigRecord {
     debug: DebugRecord,
     qoder: QoderRecord,
     server: ServerRecord,
+    update: UpdateRecord,
     model_aliases: BTreeMap<String, String>,
 }
 
@@ -244,6 +251,14 @@ impl Default for SessionRecord {
     }
 }
 
+impl Default for UpdateRecord {
+    fn default() -> Self {
+        Self {
+            auto_check: AppSettings::default().auto_check_update,
+        }
+    }
+}
+
 impl From<ClaudeRecord> for qoxy_core::ClaudeConfig {
     fn from(record: ClaudeRecord) -> Self {
         Self {
@@ -293,6 +308,7 @@ impl From<ConfigRecord> for AppSettings {
 
             sticky: record.qoder.session.sticky,
             debug_enabled: record.debug.enabled,
+            auto_check_update: record.update.auto_check,
             report_turn_completion: record.qoder.protocol.report_turn_completion,
 
             claude: qoxy_core::ClaudeConfig::from(record.qoder.claude),
@@ -322,6 +338,9 @@ impl From<&AppSettings> for ConfigRecord {
                 addr: settings.addr.clone(),
                 api_key: Some(settings.api_key.clone()),
                 timeout_seconds: settings.timeout_seconds,
+            },
+            update: UpdateRecord {
+                auto_check: settings.auto_check_update,
             },
             model_aliases: settings.model_aliases.clone(),
         }

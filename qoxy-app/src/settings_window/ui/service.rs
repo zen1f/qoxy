@@ -1,4 +1,4 @@
-//! 服务配置卡片视图组件（监听地址、API Key、请求超时与 3 个运行开关）
+//! 服务配置卡片视图组件（监听地址、API Key、请求超时与 4 个运行开关）
 
 use egui::{FontId, Margin, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
@@ -19,6 +19,7 @@ pub struct ServiceSection {
 
     sticky: bool,
     debug_enabled: bool,
+    auto_check_update: bool,
     report_turn_completion: bool,
 
     addr_invalid: bool,
@@ -112,25 +113,29 @@ impl ServiceSection {
     }
 
     fn show_switches(&mut self, ui: &mut Ui, theme: &Theme, inner_w: f32) {
-        let (row_rect, _) = ui.allocate_exact_size(vec2(inner_w, 24.0), Sense::hover());
-        let gap = 8.0;
-        let usable = (inner_w - gap * 2.0).max(240.0);
-        let w1 = usable * (0.92 / 3.33);
-        let w2 = usable * (1.06 / 3.33);
-        let w3 = usable - w1 - w2;
+        let gap = 12.0;
+        let col_w = ((inner_w - gap) / 2.0).max(120.0);
 
-        let r1 = Rect::from_min_size(row_rect.min, vec2(w1, 24.0));
-        let r2 = Rect::from_min_size(pos2(r1.right() + gap, row_rect.top()), vec2(w2, 24.0));
-        let r3 = Rect::from_min_size(pos2(r2.right() + gap, row_rect.top()), vec2(w3, 24.0));
-
-        ui.new_child(UiBuilder::new().max_rect(r1)).scope(|ui| {
+        let (row1_rect, _) = ui.allocate_exact_size(vec2(inner_w, 24.0), Sense::hover());
+        let r1_left = Rect::from_min_size(row1_rect.min, vec2(col_w, 24.0));
+        let r1_right = Rect::from_min_size(pos2(r1_left.right() + gap, row1_rect.top()), vec2(col_w, 24.0));
+        ui.new_child(UiBuilder::new().max_rect(r1_left)).scope(|ui| {
             ToggleSwitch::new("粘性会话").show(ui, theme, &mut self.sticky);
         });
-        ui.new_child(UiBuilder::new().max_rect(r2)).scope(|ui| {
+        ui.new_child(UiBuilder::new().max_rect(r1_right)).scope(|ui| {
             ToggleSwitch::new("轮次完成上报").show(ui, theme, &mut self.report_turn_completion);
         });
-        ui.new_child(UiBuilder::new().max_rect(r3)).scope(|ui| {
+
+        ui.add_space(6.0);
+
+        let (row2_rect, _) = ui.allocate_exact_size(vec2(inner_w, 24.0), Sense::hover());
+        let r2_left = Rect::from_min_size(row2_rect.min, vec2(col_w, 24.0));
+        let r2_right = Rect::from_min_size(pos2(r2_left.right() + gap, row2_rect.top()), vec2(col_w, 24.0));
+        ui.new_child(UiBuilder::new().max_rect(r2_left)).scope(|ui| {
             ToggleSwitch::new("开启 Debug 落盘").show(ui, theme, &mut self.debug_enabled);
+        });
+        ui.new_child(UiBuilder::new().max_rect(r2_right)).scope(|ui| {
+            ToggleSwitch::new("自动检查更新").show(ui, theme, &mut self.auto_check_update);
         });
     }
 }
@@ -178,6 +183,7 @@ impl SettingsSection for ServiceSection {
         settings.timeout_seconds = timeout_seconds;
         settings.sticky = self.sticky;
         settings.debug_enabled = self.debug_enabled;
+        settings.auto_check_update = self.auto_check_update;
         settings.report_turn_completion = self.report_turn_completion;
 
         if let Err(err) = settings.validate() {
@@ -206,6 +212,7 @@ impl From<&AppSettings> for ServiceSection {
             timeout_input: settings.timeout_seconds.to_string(),
             sticky: settings.sticky,
             debug_enabled: settings.debug_enabled,
+            auto_check_update: settings.auto_check_update,
             report_turn_completion: settings.report_turn_completion,
             addr_invalid: false,
             api_key_invalid: false,

@@ -100,6 +100,8 @@ pub(super) struct SettingsRecord {
 
     sticky: bool,
     debug_enabled: bool,
+    #[serde(default = "default_true")]
+    auto_check_update: bool,
     report_turn_completion: bool,
 
     #[serde(default)]
@@ -316,6 +318,7 @@ impl From<AppSettings> for SettingsRecord {
 
             sticky: settings.sticky,
             debug_enabled: settings.debug_enabled,
+            auto_check_update: settings.auto_check_update,
             report_turn_completion: settings.report_turn_completion,
 
             claude: ClaudeRecord::from(settings.claude),
@@ -335,6 +338,7 @@ impl From<SettingsRecord> for AppSettings {
 
             sticky: record.sticky,
             debug_enabled: record.debug_enabled,
+            auto_check_update: record.auto_check_update,
             report_turn_completion: record.report_turn_completion,
 
             claude: qoxy_core::ClaudeConfig::from(record.claude),
@@ -343,4 +347,8 @@ impl From<SettingsRecord> for AppSettings {
             debug_output_dir: record.debug_output_dir,
         }
     }
+}
+
+const fn default_true() -> bool {
+    true
 }

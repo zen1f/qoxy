@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use qoxy_app::menu::controller::StateObserver;
-use qoxy_app::menu::ui::{AuthState, InFlightRequestView, ModelListState, ProxyState, UsageState};
+use qoxy_app::menu::ui::{AuthState, InFlightRequestView, ModelListState, ProxyState, UpdateState, UsageState};
 use qoxy_app::settings::AppSettings;
 use qoxy_app::settings_window::service::SettingsSavedObserver;
 use tray_icon::menu::{MenuEvent, MenuId};
@@ -19,6 +19,7 @@ pub(super) enum AppEvent {
     UsageStateChanged,
     ModelsStateChanged,
     ActivityChanged,
+    UpdateStateChanged,
     SettingsSaved(AppSettings),
 }
 
@@ -72,5 +73,11 @@ impl StateObserver<ModelListState> for AppEventObserver {
 impl StateObserver<Vec<InFlightRequestView>> for AppEventObserver {
     fn on_state_changed(&self, _state: &Vec<InFlightRequestView>) {
         let _ = self.waker.send_event(AppEvent::ActivityChanged);
+    }
+}
+
+impl StateObserver<UpdateState> for AppEventObserver {
+    fn on_state_changed(&self, _state: &UpdateState) {
+        let _ = self.waker.send_event(AppEvent::UpdateStateChanged);
     }
 }

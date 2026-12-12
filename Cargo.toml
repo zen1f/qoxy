@@ -87,6 +87,9 @@ md-5 = "0.11"
 base64 = "0.23"
 rand = "0.10"
 
+# 版本比较
+semver = "1"
+
 # 桌面端 UI 与系统能力
 winit = { version = "0.30", default-features = false, features = ["x11", "wayland"] }
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }

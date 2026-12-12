@@ -42,21 +42,34 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
-    let conf_path = cli.conf.as_deref().unwrap_or_else(|| Path::new(config::DEFAULT_PATH));
-    let app_config = AppConfig::load(cli.conf.as_deref()).with_context(|| format!("load config from {}", conf_path.display()))?;
-
     match cli.command {
-        Some(Command::Login(cmd)) => cmd.run(&app_config).await,
-        Some(Command::Logout(cmd)) => cmd.run(&app_config).await,
-        Some(Command::Serve(cmd)) => cmd.run(app_config, conf_path).await,
-        _ => Err(anyhow::anyhow!("no command specified")),
+        Some(Command::Update(cmd)) => cmd.run().await,
+        Some(Command::Login(cmd)) => {
+            let (app_config, _) = load_config(cli.conf.as_deref())?;
+            cmd.run(&app_config).await
+        }
+        Some(Command::Logout(cmd)) => {
+            let (app_config, _) = load_config(cli.conf.as_deref())?;
+            cmd.run(&app_config).await
+        }
+        Some(Command::Serve(cmd)) => {
+            let (app_config, conf_path) = load_config(cli.conf.as_deref())?;
+            cmd.run(app_config, conf_path).await
+        }
+        None => Err(anyhow::anyhow!("no command specified")),
     }
+}
+
+fn load_config(conf: Option<&Path>) -> Result<(AppConfig, &Path)> {
+    let conf_path = conf.unwrap_or_else(|| Path::new(config::DEFAULT_PATH));
+    let app_config = AppConfig::load(conf).with_context(|| format!("load config from {}", conf_path.display()))?;
+    Ok((app_config, conf_path))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cmd::{Login, Logout};
+    use crate::cmd::{Login, Logout, Update};
 
     #[test]
     fn test_cli_parses_subcommands_and_conf() {
@@ -66,6 +79,9 @@ mod tests {
 
         let logout = Cli::try_parse_from(["qoxy", "logout"]).unwrap();
         assert!(matches!(logout.command, Some(Command::Logout(Logout))));
+
+        let update = Cli::try_parse_from(["qoxy", "update"]).unwrap();
+        assert!(matches!(update.command, Some(Command::Update(Update))));
 
         let serve = Cli::try_parse_from(["qoxy"]).unwrap();
         assert!(serve.command.is_none());

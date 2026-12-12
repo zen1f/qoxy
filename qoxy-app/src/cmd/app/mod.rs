@@ -9,14 +9,15 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use event::{AppEvent, AppEventObserver};
 use qoxy_app::infra::{
-    AutoStart, ConfigFile, HttpProxyServer, QoderBackend, SystemClipboard, SystemNotifier, SystemOpener, default_log_path, init_file_logging,
+    AutoStart, ConfigFile, GitHubReleaseChecker, HttpProxyServer, QoderBackend, SystemClipboard, SystemNotifier, SystemOpener, default_log_path,
+    init_file_logging,
 };
 use qoxy_app::menu::controller::{
-    AuthController, InFlightRequestController, LogController, ModelController, ProxyController, ProxyServer, StateObserver, UsageController,
+    AuthController, InFlightRequestController, LogController, ModelController, ProxyController, ProxyServer, StateObserver, UpdateController, UsageController,
 };
 use qoxy_app::menu::ui::{
     AuthController as UiAuthController, AuthState, AuthStateReader, ClickOutcome, InFlightRequestReader, InFlightRequestView, ModelListState,
-    ProxyController as UiProxyController, ProxyState, StatusMenu, UsageState,
+    ProxyController as UiProxyController, ProxyState, StatusMenu, UpdateController as UiUpdateController, UpdateState, UsageState,
 };
 use qoxy_app::settings::AppSettings;
 use qoxy_app::settings_window::Launcher as SettingsWindowLauncher;
@@ -31,8 +32,11 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
 const APP_NAME: &str = "Qoxy";
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MODEL_REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const USAGE_REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+const UPDATE_INITIAL_DELAY: Duration = Duration::from_secs(20);
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LoopAction {
@@ -46,6 +50,7 @@ pub struct App {
     proxy: Arc<ProxyController>,
     usage: Arc<UsageController>,
     models: Arc<ModelController>,
+    update: Arc<UpdateController>,
     settings: Arc<RwLock<AppSettings>>,
     in_flight: Arc<InFlightRequestController>,
 
@@ -117,6 +122,10 @@ impl App {
         let models = Arc::new(ModelController::new(rt_handle.clone(), model_rx));
         models.register_observer(Arc::clone(&observer) as Arc<dyn StateObserver<ModelListState>>);
 
+        let checker = Arc::new(GitHubReleaseChecker::official(APP_VERSION));
+        let update = Arc::new(UpdateController::new(rt_handle.clone(), checker, Arc::new(SystemOpener), Arc::new(notifier.clone())));
+        update.register_observer(Arc::clone(&observer) as Arc<dyn StateObserver<UpdateState>>);
+
         let log = LogController::new(log_path, Arc::clone(&shared_settings));
 
         let opener: Arc<dyn FileOpener> = Arc::new(SystemOpener);
@@ -127,6 +136,7 @@ impl App {
         let auth_port: Arc<dyn UiAuthController> = Arc::clone(&auth) as Arc<dyn UiAuthController>;
         let proxy_port: Arc<dyn UiProxyController> = Arc::clone(&proxy) as Arc<dyn UiProxyController>;
         let in_flight_port: Arc<dyn InFlightRequestReader> = Arc::clone(&in_flight) as Arc<dyn InFlightRequestReader>;
+        let update_port: Arc<dyn UiUpdateController> = Arc::clone(&update) as Arc<dyn UiUpdateController>;
         let menu = StatusMenu::new(
             Box::new(log),
             auth_port,
@@ -139,36 +149,42 @@ impl App {
             Box::new(AutoStart::for_current_exe(APP_NAME)),
             Arc::new(SystemClipboard),
             Box::new(launcher),
+            update_port,
         )?;
 
-        Ok(Self {
+        let app = Self {
             auth,
             menu,
             proxy,
             usage,
             models,
+            update,
             in_flight,
             settings: shared_settings,
             logged_in: false,
             _runtime: runtime,
             _instance_lock: instance_lock,
-        })
+        };
+        Ok(app)
     }
 
     fn on_init(&mut self) {
         self.apply_auth_state(self.auth.auth_state());
+        if self.auto_check_update_enabled() {
+            self.update.start_periodic_check(UPDATE_INITIAL_DELAY, UPDATE_CHECK_INTERVAL);
+        }
         self.menu.refresh();
+    }
+
+    fn auto_check_update_enabled(&self) -> bool {
+        self.settings.read().map(|guard| guard.auto_check_update).unwrap_or(true)
     }
 
     fn on_event(&mut self, event: AppEvent) -> LoopAction {
         match event {
             AppEvent::MenuClicked(menu_id) => {
                 if self.menu.on_click(&menu_id) == ClickOutcome::Quit {
-                    self.auth.shutdown();
-                    self.proxy.stop();
-                    self.usage.shutdown();
-                    self.models.shutdown();
-                    self.in_flight.shutdown();
+                    self.shutdown_services();
                     return LoopAction::Exit;
                 }
             }
@@ -176,12 +192,25 @@ impl App {
                 self.apply_auth_state(state);
                 self.menu.refresh();
             }
-            AppEvent::ProxyStateChanged | AppEvent::UsageStateChanged | AppEvent::ModelsStateChanged | AppEvent::ActivityChanged => {
+            AppEvent::ProxyStateChanged
+            | AppEvent::UsageStateChanged
+            | AppEvent::ModelsStateChanged
+            | AppEvent::ActivityChanged
+            | AppEvent::UpdateStateChanged => {
                 self.menu.refresh();
             }
             AppEvent::SettingsSaved(next_settings) => {
+                let prev_auto_check = self.auto_check_update_enabled();
+                let next_auto_check = next_settings.auto_check_update;
                 if let Ok(mut guard) = self.settings.write() {
                     *guard = next_settings;
+                }
+                if prev_auto_check != next_auto_check {
+                    if next_auto_check {
+                        self.update.start_periodic_check(UPDATE_INITIAL_DELAY, UPDATE_CHECK_INTERVAL);
+                    } else {
+                        self.update.stop_periodic_check();
+                    }
                 }
                 if self.logged_in {
                     self.proxy.restart_if_active();
@@ -205,6 +234,15 @@ impl App {
             self.models.reset();
         }
         self.logged_in = next_logged_in;
+    }
+
+    fn shutdown_services(&mut self) {
+        self.auth.shutdown();
+        self.proxy.stop();
+        self.usage.shutdown();
+        self.models.shutdown();
+        self.in_flight.shutdown();
+        self.update.shutdown();
     }
 }
 

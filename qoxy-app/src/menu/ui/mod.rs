@@ -9,6 +9,7 @@ mod model;
 mod proxy;
 mod request;
 mod settings;
+mod update;
 mod usage;
 
 use std::sync::Arc;
@@ -30,6 +31,8 @@ use request::InFlightRequestsMenu;
 pub use request::{InFlightRequestReader, InFlightRequestView};
 use settings::SettingsMenu;
 use tray_icon::menu::{IsMenuItem, Menu, MenuId, MenuItem, PredefinedMenuItem, Submenu};
+use update::UpdateMenu;
+pub use update::{UpdateController, UpdateState};
 use usage::UsageMenu;
 pub use usage::{UsageController, UsageState, UsageSummary};
 
@@ -148,6 +151,7 @@ impl StatusMenu {
         autostart: Box<dyn AutoStartController>,
         clipboard: Arc<dyn Clipboard>,
         settings_window: Box<dyn SettingsWindowLauncher>,
+        update: Arc<dyn UpdateController>,
     ) -> Result<Self> {
         let auth_state: Arc<dyn AuthStateReader> = Arc::clone(&auth) as Arc<dyn AuthStateReader>;
         let proxy_state: Arc<dyn ProxyStateReader> = Arc::clone(&proxy) as Arc<dyn ProxyStateReader>;
@@ -172,7 +176,7 @@ impl StatusMenu {
                 Box::new(LogMenu::new(log, opener)),
                 Box::new(LogoutMenu::new(auth)),
             ],
-            vec![Box::new(AppMenu::new())],
+            vec![Box::new(UpdateMenu::new(update)), Box::new(AppMenu::new())],
         ];
 
         let icon = StatusIcon::new(auth_state, proxy_state, Menu::new())?;

@@ -5,6 +5,7 @@ pub mod log;
 pub mod model;
 pub mod proxy;
 pub mod request;
+pub mod update;
 pub mod usage;
 
 use std::sync::{Arc, RwLock};
@@ -14,6 +15,7 @@ pub use log::LogController;
 pub use model::ModelController;
 pub use proxy::{ProxyController, ProxyServer};
 pub use request::InFlightRequestController;
+pub use update::{ReleaseCandidate, ReleaseChecker, UpdateController};
 pub use usage::UsageController;
 
 /// 状态变更观察者出站端口

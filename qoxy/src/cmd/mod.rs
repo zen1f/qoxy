@@ -1,6 +1,7 @@
 mod login;
 mod logout;
 mod serve;
+mod update;
 
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ pub use login::Login;
 pub use logout::Logout;
 use qoxy_provider::{AuthProvider, ChatProvider, ModelProvider, UsageProvider};
 pub use serve::Serve;
+pub use update::Update;
 
 use crate::config::QoderCliOptions;
 
@@ -21,6 +23,8 @@ pub enum Command {
     Logout(Logout),
     /// 启动服务
     Serve(Serve),
+    /// 检查最新 GitHub Release 版本
+    Update(Update),
 }
 
 /// 上游 Qoder 后端装配对象（持有 `qoxy-qoder-cli` 会话与客户端，对外只暴露 `qoxy-provider` 契约）

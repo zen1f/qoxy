@@ -1,6 +1,6 @@
 [package]
 name = "qoxy"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 license.workspace = true
 
@@ -29,13 +29,16 @@ clap = { workspace = true, optional = true }
 dirs = { workspace = true, optional = true }
 futures-util.workspace = true
 humantime-serde = { workspace = true, optional = true }
+semver.workspace = true
 serde.workspace = true
 serde_yaml = { workspace = true, optional = true }
+thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, optional = true }
 uuid.workspace = true
+wreq.workspace = true
 
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 tikv-jemallocator = { workspace = true, optional = true }

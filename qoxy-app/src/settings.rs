@@ -39,6 +39,7 @@ pub struct AppSettings {
 
     pub sticky: bool,
     pub debug_enabled: bool,
+    pub auto_check_update: bool,
     pub report_turn_completion: bool,
 
     pub claude: qoxy_core::ClaudeConfig,
@@ -159,6 +160,7 @@ impl Default for AppSettings {
 
             sticky: true,
             debug_enabled: false,
+            auto_check_update: true,
             report_turn_completion: true,
 
             claude: qoxy_core::ClaudeConfig::default(),
