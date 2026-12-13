@@ -78,9 +78,11 @@ impl Serve {
         let openai_chat = Arc::new(openai::ChatService::new(auth, Arc::clone(&models), sessions));
         let openai_models = Arc::new(openai::ModelService::new(models));
 
-        let routes = qoxy_openai::chat::register(Router::new(), openai_chat);
-        let routes = qoxy_openai::model::register(routes, openai_models);
-        let server = Server::new(runtime.server_config, routes, usage, trace_writer).context("initialize server")?;
+        let openai_routes = qoxy_openai::chat::register(Router::new(), openai_chat);
+        let openai_routes = qoxy_openai::model::register(openai_routes, openai_models);
+        let server = Server::new(runtime.server_config, usage, trace_writer)
+            .context("initialize server")?
+            .mount(openai_routes, qoxy_openai::extract_api_key);
 
         let start_fut = server.start();
         tokio::pin!(start_fut);

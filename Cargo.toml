@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["qoxy", "qoxy-app", "qoxy-core", "qoxy-openai", "qoxy-provider", "qoxy-qoder-cli", "qoxy-debug"]
+members = ["qoxy", "qoxy-anthropic", "qoxy-app", "qoxy-core", "qoxy-openai", "qoxy-provider", "qoxy-qoder-cli", "qoxy-debug"]
 exclude = ["research"]
 
 [workspace.package]

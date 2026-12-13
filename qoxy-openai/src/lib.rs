@@ -10,7 +10,7 @@ pub mod model;
 
 use std::sync::Arc;
 
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use serde::Serialize;
@@ -80,6 +80,11 @@ impl<'a> From<&'a ApiError> for ErrorBody<'a> {
     }
 }
 
+/// 从 OpenAI 请求头提取 API Key（`Authorization: Bearer <key>`）
+pub fn extract_api_key(headers: &HeaderMap) -> Option<&str> {
+    headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
+}
+
 /// 注册全部 OpenAI 路由（便捷入口，内部调 `chat::register` + `model::register`）
 pub fn register<S: chat::ChatService + model::ModelService>(router: Router, svc: Arc<S>) -> Router {
     let router = chat::register(router, Arc::clone(&svc));
@@ -100,5 +105,20 @@ mod tests {
         assert_eq!(bad["error"]["type"], "invalid_request_error");
         let internal: serde_json::Value = serde_json::from_str(&ApiError::Internal(String::from("boom")).to_error_json()).unwrap();
         assert_eq!(internal["error"]["type"], "internal_error");
+    }
+
+    #[test]
+    fn test_extract_api_key() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(extract_api_key(&headers), None);
+
+        headers.insert("x-api-key", "sk-other".parse().unwrap());
+        assert_eq!(extract_api_key(&headers), None);
+
+        headers.insert(axum::http::header::AUTHORIZATION, "Basic abc".parse().unwrap());
+        assert_eq!(extract_api_key(&headers), None);
+
+        headers.insert(axum::http::header::AUTHORIZATION, "Bearer sk-test".parse().unwrap());
+        assert_eq!(extract_api_key(&headers), Some("sk-test"));
     }
 }

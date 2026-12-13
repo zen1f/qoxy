@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::body::{Body, BodyDataStream, Bytes};
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -22,6 +22,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 use uuid::Uuid;
 
+/// 从请求头提取 API Key 的协议回调类型
+pub type ApiKeyExtractor = fn(&HeaderMap) -> Option<&str>;
+
 /// HTTP 服务监听、鉴权与超时配置值对象
 #[derive(Clone)]
 pub struct ServerConfig {
@@ -35,7 +38,11 @@ pub struct ServerConfig {
 /// HTTP 服务生命周期对象：由入口（`qoxy` / `qoxy-app`）构造并启停
 pub struct Server {
     addr: String,
-    router: Router,
+    api_key: String,
+    timeout: Option<Duration>,
+
+    routes: Router,
+    trace_writer: Arc<TraceWriter>,
     shutdown_token: CancellationToken,
 }
 
@@ -52,36 +59,42 @@ struct TimeoutBodyStream {
 }
 
 impl Server {
-    /// 校验配置，为外部路由挂载 `/usage`、API Key 鉴权、超时流截断、`trace_id` 与 `/health`
+    /// 校验配置，初始化 `/health` 与 `/usage` 路由
     ///
     /// # Errors
     ///
     /// `config.api_key` 为空字符串时返回错误。
-    pub fn new(config: ServerConfig, routes: Router, usage: Arc<dyn UsageService>, trace_writer: Arc<TraceWriter>) -> anyhow::Result<Self> {
+    pub fn new(config: ServerConfig, usage: Arc<dyn UsageService>, trace_writer: Arc<TraceWriter>) -> anyhow::Result<Self> {
         if config.api_key.is_empty() {
             anyhow::bail!("server.api_key is required and cannot be empty");
         }
 
-        let api_key = config.api_key;
-        let protected = Router::new().route("/usage", get(get_usage).with_state(usage)).merge(routes);
-        let protected = if let Some(timeout) = config.timeout {
-            protected.layer(axum::middleware::from_fn(move |req, next| request_timeout_middleware(timeout, req, next)))
-        } else {
-            protected
-        };
-        let protected = protected.layer(Extension(trace_writer)).layer(axum::middleware::from_fn(move |req, next| {
-            let key = api_key.clone();
-            api_key_middleware(key, req, next)
-        }));
-
+        let usage_routes = Router::new().route("/usage", get(get_usage).with_state(usage));
         // `/health` 为无鉴权健康检查端点，供本地脚本与 Docker HEALTHCHECK 使用
-        let router = Router::new().route("/health", get(|| async { "ok" })).merge(protected).layer(axum::middleware::from_fn(trace_id_middleware));
-
-        Ok(Self {
-            router,
+        let server = Self {
+            trace_writer,
             addr: config.addr,
+            api_key: config.api_key,
+            timeout: config.timeout,
+            routes: Router::new().route("/health", get(|| async { "ok" })),
             shutdown_token: CancellationToken::new(),
-        })
+        };
+        Ok(server.mount(usage_routes, extract_bearer_token))
+    }
+
+    /// 挂载一组需要鉴权的路由，并绑定该协议的 API Key 提取函数
+    pub fn mount(mut self, mut routes: Router, extract_key: ApiKeyExtractor) -> Self {
+        if let Some(timeout) = self.timeout {
+            let timeout_layer = axum::middleware::from_fn(move |req, next| request_timeout_middleware(timeout, req, next));
+            routes = routes.route_layer(timeout_layer);
+        }
+
+        let expected = self.api_key.clone();
+        let auth_layer = axum::middleware::from_fn(move |req, next| api_key_middleware(expected.clone(), extract_key, req, next));
+        routes = routes.route_layer(Extension(Arc::clone(&self.trace_writer))).route_layer(auth_layer);
+
+        self.routes = self.routes.merge(routes);
+        self
     }
 
     /// 启动 HTTP 服务，阻塞直到收到退出信号并完成连接排空
@@ -94,7 +107,7 @@ impl Server {
         tracing::info!("listening on {}", self.addr);
 
         let shutdown_token = self.shutdown_token.clone();
-        axum::serve(listener, self.router.clone()).with_graceful_shutdown(async move { shutdown_token.cancelled().await }).await?;
+        axum::serve(listener, self.build_router()).with_graceful_shutdown(async move { shutdown_token.cancelled().await }).await?;
 
         Ok(())
     }
@@ -102,6 +115,10 @@ impl Server {
     /// 发送优雅退出信号，通知正在运行的 [`Self::start`] 开始排空连接
     pub fn shutdown(&self) {
         self.shutdown_token.cancel();
+    }
+
+    fn build_router(&self) -> Router {
+        self.routes.clone().layer(axum::middleware::from_fn(trace_id_middleware))
     }
 }
 
@@ -180,16 +197,18 @@ async fn trace_id_middleware(req: Request, next: Next) -> Response {
     next.run(req).instrument(span).await
 }
 
-async fn api_key_middleware(expected: String, req: Request, next: Next) -> Response {
-    let provided = req.headers().get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
-
-    match provided {
+async fn api_key_middleware(expected: String, extract_key: ApiKeyExtractor, req: Request, next: Next) -> Response {
+    match extract_key(req.headers()) {
         Some(token) if token == expected => next.run(req).await,
         _ => {
-            tracing::warn!("unauthorized request: invalid or missing Bearer token");
+            tracing::warn!("unauthorized request: invalid or missing API key");
             (StatusCode::UNAUTHORIZED, "Unauthorized: invalid or missing API key").into_response()
         }
     }
+}
+
+fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
 }
 
 #[cfg(test)]
@@ -247,10 +266,10 @@ mod tests {
             .layer(axum::middleware::from_fn(move |req, next| request_timeout_middleware(timeout, req, next)))
     }
 
-    async fn send_raw_get(addr: std::net::SocketAddr, path: &str, auth: Option<&str>) -> String {
+    async fn send_raw_get(addr: std::net::SocketAddr, path: &str, header: Option<(&str, &str)>) -> String {
         let mut stream = TcpStream::connect(addr).await.unwrap();
-        let auth_header = auth.map_or_else(String::new, |token| format!("Authorization: Bearer {token}\r\n"));
-        let raw_req = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n{auth_header}Connection: close\r\n\r\n");
+        let extra_header = header.map_or_else(String::new, |(name, value)| format!("{name}: {value}\r\n"));
+        let raw_req = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n{extra_header}Connection: close\r\n\r\n");
         stream.write_all(raw_req.as_bytes()).await.unwrap();
         let mut buf = Vec::new();
         let _ = stream.read_to_end(&mut buf).await;
@@ -281,7 +300,7 @@ mod tests {
             timeout: None,
         };
         let trace_writer = Arc::new(TraceWriter::new(None));
-        assert!(Server::new(config, Router::new(), usage, trace_writer).is_err());
+        assert!(Server::new(config, usage, trace_writer).is_err());
     }
 
     #[tokio::test]
@@ -329,12 +348,17 @@ mod tests {
             api_key: "test-secret".to_string(),
             timeout: Some(Duration::from_secs(5)),
         };
-        let custom_routes = Router::new().route("/ping", get(|| async { "pong" }));
-        let server = Server::new(config, custom_routes, usage, Arc::new(TraceWriter::new(None))).unwrap();
+        let ping_routes = Router::new().route("/ping", get(|| async { "pong" }));
+        let custom_routes = Router::new().route("/custom", get(|| async { "custom-ok" }));
+        let extract_custom: ApiKeyExtractor = |headers| headers.get("x-custom-key").and_then(|v| v.to_str().ok());
+        let server = Server::new(config, usage, Arc::new(TraceWriter::new(None)))
+            .unwrap()
+            .mount(ping_routes, extract_bearer_token)
+            .mount(custom_routes, extract_custom);
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let router = server.router.clone();
+        let router = server.build_router();
         let handle = tokio::spawn(async move {
             let _ = axum::serve(listener, router).await;
         });
@@ -346,11 +370,24 @@ mod tests {
         let unauth_ping = send_raw_get(addr, "/ping", None).await;
         assert!(unauth_ping.starts_with("HTTP/1.1 401 Unauthorized"));
 
-        let auth_ping = send_raw_get(addr, "/ping", Some("test-secret")).await;
+        let wrong_header_ping = send_raw_get(addr, "/ping", Some(("x-custom-key", "test-secret"))).await;
+        assert!(wrong_header_ping.starts_with("HTTP/1.1 401 Unauthorized"));
+
+        let auth_ping = send_raw_get(addr, "/ping", Some(("Authorization", "Bearer test-secret"))).await;
         assert!(auth_ping.starts_with("HTTP/1.1 200 OK"));
         assert!(auth_ping.contains("\r\n\r\n") && auth_ping.contains("pong"));
 
-        let usage_resp = send_raw_get(addr, "/usage", Some("test-secret")).await;
+        let wrong_header_custom = send_raw_get(addr, "/custom", Some(("Authorization", "Bearer test-secret"))).await;
+        assert!(wrong_header_custom.starts_with("HTTP/1.1 401 Unauthorized"));
+
+        let auth_custom = send_raw_get(addr, "/custom", Some(("x-custom-key", "test-secret"))).await;
+        assert!(auth_custom.starts_with("HTTP/1.1 200 OK"));
+        assert!(auth_custom.contains("\r\n\r\n") && auth_custom.contains("custom-ok"));
+
+        let wrong_header_usage = send_raw_get(addr, "/usage", Some(("x-custom-key", "test-secret"))).await;
+        assert!(wrong_header_usage.starts_with("HTTP/1.1 401 Unauthorized"));
+
+        let usage_resp = send_raw_get(addr, "/usage", Some(("Authorization", "Bearer test-secret"))).await;
         assert!(usage_resp.starts_with("HTTP/1.1 200 OK"));
         assert!(usage_resp.contains("\"user_type\":\"Pro\""));
 

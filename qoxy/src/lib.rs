@@ -5,4 +5,4 @@
 pub mod release;
 mod server;
 
-pub use server::{Server, ServerConfig};
+pub use server::{ApiKeyExtractor, Server, ServerConfig};

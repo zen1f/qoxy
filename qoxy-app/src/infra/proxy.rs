@@ -101,10 +101,12 @@ impl HttpProxyServer {
         let openai_chat = Arc::new(chat_service);
         let openai_models = Arc::new(openai::ModelService::new(Arc::clone(&models)));
 
-        let routes = qoxy_openai::chat::register(Router::new(), openai_chat);
-        let routes = qoxy_openai::model::register(routes, openai_models);
+        let openai_routes = qoxy_openai::chat::register(Router::new(), openai_chat);
+        let openai_routes = qoxy_openai::model::register(openai_routes, openai_models);
         let usage = Arc::clone(&self.usage);
-        let server = qoxy::Server::new(server_config, routes, usage, trace_writer).context("初始化本地 HTTP 服务失败")?;
+        let server = qoxy::Server::new(server_config, usage, trace_writer)
+            .context("初始化本地 HTTP 服务失败")?
+            .mount(openai_routes, qoxy_openai::extract_api_key);
         let active_models: Arc<dyn ModelService> = models;
         Ok((server, active_models))
     }
